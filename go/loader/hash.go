@@ -1,7 +1,9 @@
 package loader
 
 import (
+	"errors"
 	"fmt"
+	"go/types"
 	"runtime"
 	"sort"
 	"strings"
@@ -22,6 +24,9 @@ func computeHash(pkg *PackageSpec) (cache.ActionID, error) {
 	// optimization, we use the build ID that Go already computed for us,
 	// because it is virtually identical to hashing all CompiledGoFiles. It is
 	// also sensitive to the Go version declared in go.mod.
+	//
+	// Starting with Go 1.28, 'go list -export' produces files that contain only
+	// export data and have no build ID, so we have to compute the hash ourselves.
 	success := false
 	if pkg.ExportFile != "" {
 		id, err := getBuildid(pkg.ExportFile)
@@ -40,19 +45,19 @@ func computeHash(pkg *PackageSpec) (cache.ActionID, error) {
 			}
 			fmt.Fprintf(key, "file %s %x\n", f, h)
 		}
-		if pkg.Module != nil && pkg.Module.GoMod != "" {
-			// The go.mod file specifies the language version, which affects how
-			// packages are analyzed.
-			h, err := cache.FileHash(pkg.Module.GoMod)
-			if err != nil {
-				// TODO(dh): this doesn't work for tests because the go.mod file doesn't
-				// exist on disk and is instead provided via an overlay. However, we're
-				// unlikely to get here in the first place, as reading the build ID from
-				// the export file is likely to succeed.
-				return cache.ActionID{}, fmt.Errorf("couldn't hash go.mod: %w", err)
-			} else {
-				fmt.Fprintf(key, "file %s %x\n", pkg.Module.GoMod, h)
-			}
+		if pkg.Module != nil {
+			// The module specifies the language version, which affects how packages
+			// are analyzed. We use the version reported by 'go list' instead of
+			// hashing go.mod, because go.mod may only exist in an overlay.
+			fmt.Fprintf(key, "goversion %q\n", pkg.Module.GoVersion)
+		}
+		if pkg.TypesSizes != nil {
+			// Unlike the build ID, the files don't tell us the target architecture.
+			// It affects the sizes of types, and thus the results of analyses, even
+			// if the same files get built.
+			fmt.Fprintf(key, "sizes %d %d\n",
+				pkg.TypesSizes.Sizeof(types.Typ[types.Uintptr]),
+				pkg.TypesSizes.Alignof(types.Typ[types.Int64]))
 		}
 	}
 
@@ -83,14 +88,22 @@ func computeHash(pkg *PackageSpec) (cache.ActionID, error) {
 	return key.Sum(), nil
 }
 
+var errNoBuildid = errors.New("no build ID")
+
+// buildidCache maps from files to their build IDs. Files without build IDs map
+// to the empty string.
 var buildidCache = map[string]string{}
 
 func getBuildid(f string) (string, error) {
 	if h, ok := buildidCache[f]; ok {
+		if h == "" {
+			return "", errNoBuildid
+		}
 		return h, nil
 	}
 	h, err := buildid.ReadFile(f)
 	if err != nil {
+		buildidCache[f] = ""
 		return "", err
 	}
 	buildidCache[f] = h
