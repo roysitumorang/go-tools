@@ -137,6 +137,12 @@ func RedundantTypeInDeclarationChecker(verb string, flagHelpfulTypes bool) *anal
 				}
 				Tlhs := pass.TypesInfo.TypeOf(spec.Type)
 				for i, v := range spec.Values {
+					if lit, ok := ast.Unparen(v).(*ast.CompositeLit); ok && lit.Type == nil {
+						// As of Go 1.28, the type of a composite literal can be inferred from the
+						// assignment context, as in 'var v T = {...}'. The declaration's type is
+						// what makes that possible, so it isn't redundant.
+						continue specLoop
+					}
 					if !flagHelpfulTypes && spec.Names[i].Name == "_" {
 						continue specLoop
 					}

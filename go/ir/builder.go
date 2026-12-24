@@ -965,7 +965,18 @@ func (b *builder) expr0(fn *Function, e ast.Expr, tv types.TypeAndValue) Value {
 			panic("unexpected container type in IndexExpr: " + xt.String())
 		}
 
-	case *ast.CompositeLit, *ast.StarExpr:
+	case *ast.CompositeLit:
+		// A composite literal with no explicit type whose
+		// (inferred) type is a pointer *T is equivalent to &T{...}.
+		// This occurs for nested literals (e.g. []*T{{}}) and,
+		// since go1.28, in any assignment context (e.g. f({})).
+		if isPointerCore(fn.typeOf(e)) {
+			return b.addr(fn, e, true).address(fn)
+		}
+		// Value-typed literal: build in a temporary and load.
+		return b.addr(fn, e, false).load(fn, e)
+
+	case *ast.StarExpr:
 		// Addressable types (lvalues)
 		return b.addr(fn, e, false).load(fn, e)
 	}
@@ -1308,9 +1319,10 @@ func (b *builder) arrayLen(fn *Function, elts []ast.Expr) int64 {
 // all the reads must occur before all the writes. Thus all stores to
 // loc are emitted to the storebuf sb for later execution.
 //
-// A CompositeLit may have pointer type only in the recursive (nested)
-// case when the type name is implicit.  e.g. in []*T{{}}, the inner
-// literal has type *T behaves like &T{}.
+// A CompositeLit may have pointer type only when the type name is
+// implicit, e.g. in []*T{{}}, the inner literal has type *T and
+// behaves like &T{}. (Since go1.28 the type may be omitted in any
+// assignment context, e.g. f({}) where f's parameter is *T.)
 // In that case, addr must hold a T, not a *T.
 func (b *builder) compLit(fn *Function, addr Value, e *ast.CompositeLit, isZero bool, sb *storebuf) {
 	typ := deref(fn.typeOf(e)) // retain the named/alias/param type, if any

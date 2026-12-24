@@ -35,4 +35,5 @@ var KnownGOARCH = map[string]struct{}{
 	"s390x":    {},
 	"sparc64":  {},
 	"wasm":     {},
+	"wasm32":   {},
 }

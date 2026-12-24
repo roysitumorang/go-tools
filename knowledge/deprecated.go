@@ -251,6 +251,11 @@ var StdlibDeprecations = map[string]Deprecation{
 	// is only an alternative for testing, not all possible uses of the
 	// deprecated field.
 	"(crypto/tls.Config).Rand": {"go1.27", "go1.26"},
+
+	"debug/pe.ImportDirectory": {"go1.28", DeprecatedNeverUse},
+	"go/build.ArchChar":        {"go1.28", DeprecatedUseNoLonger},
+	"go/parser.ResolveFile":    {"go1.28", "go1.5"},
+	"net.DNSConfigError":       {"go1.28", DeprecatedUseNoLonger},
 }
 
-// Last imported from GOROOT/api/go1.26.txt at d3ddc4854429185e6e06ca1f7628bb790404abb5.
+// Last imported from GOROOT/api/go1.28.txt at adec0c0186b6e1afce883d96c91a82a1b8e61678 (go1.28rc1).
