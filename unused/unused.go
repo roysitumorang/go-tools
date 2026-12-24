@@ -733,7 +733,13 @@ func (g *graph) read(node ast.Node, by types.Object) {
 		g.read(node.Type, by)
 		// We get the type of the node itself, not of node.Type, to handle nested composite literals of the kind
 		// T{{...}}
-		typ, isStruct := typeutil.CoreType(g.info.TypeOf(node)).(*types.Struct)
+		core := typeutil.CoreType(g.info.TypeOf(node))
+		if ptr, ok := core.(*types.Pointer); ok && node.Type == nil {
+			// If the literal's type is omitted and inferred to be *T, the literal is shorthand for &T{...}. This
+			// happens for nested literals, and since Go 1.28 in all assignment contexts.
+			core = typeutil.CoreType(ptr.Elem())
+		}
+		typ, isStruct := core.(*types.Struct)
 
 		if isStruct {
 			unkeyed := len(node.Elts) != 0 && !isOfType[*ast.KeyValueExpr](node.Elts[0])
